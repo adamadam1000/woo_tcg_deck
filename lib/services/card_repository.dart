@@ -112,45 +112,51 @@ class CardRepository {
 
   /// ====== 過濾 ======
   List<TcgCard> filter({
-    String id = '',
-    String name = '',
+    String keyword = '',
     String season = '',
     String attribute = '',
     int? exactCost,
     String? pack,
-    String ability = '',     // ✅ 新增
-    String? type, // ✅ 新增：類型條件
-    bool costAbove10 = false, // ✅ 新增
-
+    String? type,
+    bool costAbove10 = false,
+    bool isLimited = false,
   }) {
     return _cards.where((c) {
-      bool ok = true;
-
-      if (id.isNotEmpty) {
-        ok &= c.cardId.toLowerCase().contains(id.toLowerCase());
+      // 關鍵字搜尋 (ID, Name, Ability 之間為 OR 關係)
+      if (keyword.isNotEmpty) {
+        final lowerKeyword = keyword.toLowerCase();
+        final match = c.cardId.toLowerCase().contains(lowerKeyword) ||
+            c.name.toLowerCase().contains(lowerKeyword) ||
+            c.ability.toLowerCase().contains(lowerKeyword);
+        if (!match) return false;
       }
-      if (name.isNotEmpty) {
-        ok &= c.name.toLowerCase().contains(name.toLowerCase());
-      }
+ 
+      // 其他篩選條件 (AND 關係)
       if (season.isNotEmpty) {
-        ok &= c.season.toLowerCase().contains(season.toLowerCase());
+        if (season == '混合') {
+          // 混合：季節字串長度大於 1 (例如 "春夏", "春夏秋冬")
+          if (c.season.length <= 1) return false;
+        } else {
+          // 單一季節：完全比對 (例如 "春")，不包含混合季節
+          if (c.season != season) return false;
+        }
       }
       if (attribute.isNotEmpty) {
-        ok &= c.attribute.toLowerCase().contains(attribute.toLowerCase());
+        if (!c.attribute.toLowerCase().contains(attribute.toLowerCase())) return false;
       }
-      if (ability.isNotEmpty) {
-        ok &= c.ability.toLowerCase().contains(ability.toLowerCase());
+      if (type != null && type.isNotEmpty && !c.type.contains(type)) return false;
+ 
+      // ✅ limit 過濾
+      if (isLimited) {
+        // 使用 toString() 以兼容 int 或 String 類型的 limit
+        if (c.limit.toString().isEmpty || c.limit.toString() == '0') return false;
       }
-      if (type != null && type.isNotEmpty && !c.type.contains(type)) return false; // ✅ 加上這行
 
-      if (exactCost != null) {
-        ok &= c.cost == exactCost;
-      }
       // ✅ pack 過濾
       if (pack != null && pack.isNotEmpty) {
-        ok &= (c.pack == pack);
+        if (c.pack != pack) return false;
       }
-
+ 
       // ✅ 費用篩選邏輯
       if (costAbove10) {
         if (c.cost < 10) return false;
@@ -158,8 +164,24 @@ class CardRepository {
         if (c.cost != exactCost) return false;
       }
 
-      return ok;
+      return true;
     }).toList();
+  }
+
+  /// 取得所有卡包類型
+  List<String> getUniquePacks() {
+    final packs = _cards.map((c) => c.pack).where((p) => p != null && p.isNotEmpty).toSet();
+    return packs.cast<String>().toList()..sort();
+  }
+
+  /// 取得所有屬性
+  List<String> getUniqueAttributes() {
+    // 屬性範例: "廃屋,人形", "廃集落,幽靈", "蟲,病"
+    // 在此手動新增以確保順序和完整性，如果需要動態產生，請取消註解下面那行
+    // final attributes = _cards.expand((c) => c.attribute.split(',')).where((a) => a.isNotEmpty && a.trim().isNotEmpty).toSet();
+    // TODO: 在此處手動新增屬性
+    final attributes = <String>{'廃屋', '人形', '廃集落', '幽靈', '神隱し', '廃別莊', '腐乱', '速攻', '怨靈', '廃旅館', '動物', '廃病院', '蟲', '火事', '逆境', '罪', '呪', '神秘', '廃神社', '狐面', '病', '陰', '死神', '神', '鎌', '灯火', '藁人形', '日本人形', '廃マンション', '胎內', '血液', '石像', '廃車', '妖怪', '廃設施', '牢獄', '幻', '古城', '鬼', '廃村', '靈場', '鏡', '蘇生', '人魚', '岬', '菌', '鮮明', '不屈', '古書', '溪谷', '大蛇', '七不思議', 'WBD', '視線', '事件', '怨念', '貓', '都市傳說', 'UMA', '樂器', '海', '災害', '廃門', 'おじさん', '噂', '虹', 'ゴリラ', '廃隧道', '樹木', '不吉', '鳥', '髑髏', 'からくり', '家屋', '電話', '無', '交通事故', '惡夢', '墓地', '犬族', '園', '花', '時計', '糧', '廢校', '花面の神', '寫真', 'SSS', '銃', '廢門'};
+    return attributes.toList()..sort();
   }
 
   /// ====== 從 CardID 推算卡包 ======

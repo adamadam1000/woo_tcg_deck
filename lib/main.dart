@@ -90,7 +90,7 @@ class _AppInitializerState extends State<AppInitializer> {
         cardRepository: _cardRepository,
       );
     } else {
-      return const SplashPage();
+      return SplashPage();
     }
   }
 }

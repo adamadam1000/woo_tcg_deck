@@ -4,7 +4,9 @@ import 'package:woo_tcg_deck/services/card_repository.dart';
 import 'package:woo_tcg_deck/services/deck_repository.dart';
 import 'package:woo_tcg_deck/ui/pages/battle_page.dart';
 import 'package:woo_tcg_deck/ui/pages/card_list_tab_page.dart';
+import 'package:woo_tcg_deck/ui/pages/deck_edit_page.dart';
 import 'package:woo_tcg_deck/ui/pages/deck_list_page.dart';
+import 'package:woo_tcg_deck/ui/pages/other_page.dart';
 
 class MainScaffold extends StatefulWidget {
   final DeckRepository deckRepository;
@@ -21,7 +23,7 @@ class MainScaffold extends StatefulWidget {
 }
 
 class _MainScaffoldState extends State<MainScaffold> {
-  int _selectedIndex = 2; // 預設進入 '首頁'
+  int _selectedIndex = 0; // 預設進入 '牌組'
   late final List<Widget> _pages;
 
   @override
@@ -32,10 +34,13 @@ class _MainScaffoldState extends State<MainScaffold> {
       DeckListPage(
         repo: widget.deckRepository,
         onLoad: (Deck deck) {
-          // TODO: 實作載入牌組後跳轉至編輯頁的邏輯
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('已選擇牌組: ${deck.name}')),
-          );
+          Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => DeckEditPage(
+              deck: deck,
+              deckRepo: widget.deckRepository,
+              cardRepo: widget.cardRepository,
+            ),
+          ));
         },
       ),
       // 1: 卡表
@@ -48,10 +53,7 @@ class _MainScaffoldState extends State<MainScaffold> {
       // 3: 戰鬥
       const BattlePage(),
       // 4: 其他
-      Scaffold(
-        appBar: AppBar(title: const Text('其他')),
-        body: const Center(child: Text('這是其他頁面')),
-      ),
+      const OtherPage(),
     ];
   }
 

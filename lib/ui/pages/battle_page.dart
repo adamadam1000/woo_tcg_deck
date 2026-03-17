@@ -1,216 +1,211 @@
+import 'dart:async';
+import 'dart:math';
 import 'package:flutter/material.dart';
-import '../../models/card_model.dart';
-import '../../models/pack_defs.dart';   // ✅ 中文 & icon 定義
-import '../../services/card_repository.dart';
 
-class PoolPage extends StatefulWidget {
-  final CardRepository repo;
-  final Map<String,int> deckCounts;           // 參考目前 deck
-  final void Function(String cid, int delta) onChangeCount;
-
-  const PoolPage({
-    super.key,
-    required this.repo,
-    required this.deckCounts,
-    required this.onChangeCount,
-  });
+class BattlePage extends StatefulWidget {
+  const BattlePage({super.key});
 
   @override
-  State<PoolPage> createState() => _PoolPageState();
+  State<BattlePage> createState() => _BattlePageState();
 }
 
-class _PoolPageState extends State<PoolPage> {
-  final _idCtl = TextEditingController();
-  final _nameCtl = TextEditingController();
-  final _costCtl = TextEditingController();
-  final _seasonCtl = TextEditingController();
-  final _attrCtl = TextEditingController();
-  final _abilityCtl = TextEditingController(); // 效果文搜尋
+class _BattlePageState extends State<BattlePage> {
+  int _playerHp = 30;
+  int _opponentHp = 30;
 
-  // ✅ 新增打包分類
-  String? _pack;
+  bool _gameStarted = false;
+  bool _isPlayerFirst = false;
+  bool _showArtisticText = false;
+  bool _isFlashing = false;
+  bool _showFirstPlayerIndicator = false;
 
-  List<TcgCard> _view = [];
-
-  @override
-  void initState() {
-    super.initState();
-    _apply();
+  void _adjustHp(bool isPlayer, int delta) {
+    setState(() {
+      if (isPlayer) {
+        _playerHp = max(0, _playerHp + delta);
+      } else {
+        _opponentHp = max(0, _opponentHp + delta);
+      }
+    });
   }
 
-  void _apply() {
-    int? cost;
-    if (_costCtl.text.trim().isNotEmpty) {
-      cost = int.tryParse(_costCtl.text.trim());
-    }
-    final r = widget.repo.filter(
-      id: _idCtl.text.trim(),
-      name: _nameCtl.text.trim(),
-      season: _seasonCtl.text.trim(),
-      attribute: _attrCtl.text.trim(),
-      ability: _abilityCtl.text.trim(),   // ✅
-      exactCost: cost,
-      pack: _pack,     // ✅ 傳入
-    );
-    setState(()=> _view = r);
+  void _resetGame() {
+    setState(() {
+      _playerHp = 30;
+      _opponentHp = 30;
+      _gameStarted = false;
+      _isPlayerFirst = false;
+      _showArtisticText = false;
+      _isFlashing = false;
+      _showFirstPlayerIndicator = false;
+    });
+  }
+
+  void _startGame() {
+    setState(() {
+      _gameStarted = true;
+      _showArtisticText = true;
+      _isPlayerFirst = Random().nextBool();
+    });
+
+    // 顯示藝術字後，開始閃爍流程
+    Timer(const Duration(seconds: 2), () {
+      if (!mounted) return;
+      setState(() {
+        _showArtisticText = false;
+      });
+      _startFlashing();
+    });
+  }
+
+  void _startFlashing() {
+    int flashCount = 0;
+    // 閃爍 3 秒 (6 次半秒切換)
+    Timer.periodic(const Duration(milliseconds: 500), (timer) {
+      if (!mounted || flashCount >= 6) {
+        timer.cancel();
+        if (mounted) {
+          setState(() {
+            _isFlashing = false;
+            // 閃爍結束後，顯示先手提示
+            if (_isPlayerFirst) {
+              _showFirstPlayerIndicator = true;
+            }
+          });
+        }
+        return;
+      }
+
+      setState(() {
+        _isFlashing = !_isFlashing;
+      });
+      flashCount++;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final small = const TextStyle(fontSize: 12);
-
-    return Column(
-      children: [
-        // ======= 搜尋列 =======
-        Padding(
-          padding: const EdgeInsets.all(8),
-          child: Wrap(
-            spacing: 8, runSpacing: 8,
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('戰鬥'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            onPressed: _resetGame,
+            tooltip: '重置',
+          )
+        ],
+      ),
+      body: Stack(
+        children: [
+          Column(
             children: [
-              _boxField('CardID', _idCtl, onGo: _apply),
-              _boxField('名稱', _nameCtl, onGo: _apply),
-              _boxField('Cost', _costCtl, keyboard: TextInputType.number, onGo: _apply),
-              _boxField('Season', _seasonCtl, onGo: _apply),
-              _boxField('Attribute', _attrCtl, onGo: _apply),
-              _boxField('Ability', _abilityCtl, onGo: _apply),
-              _packDropdown(),   // ✅ 卡包下拉
-              FilledButton(onPressed: _apply, child: const Text('搜尋')),
+              // 對手區域 (上, 紅)
+              Expanded(
+                child: _buildPlayerArea(
+                  isPlayer: false,
+                  hp: _opponentHp,
+                  color: Colors.red.shade100,
+                  isFirst: _gameStarted && !_isPlayerFirst,
+                ),
+              ),
+              // 玩家區域 (下, 藍)
+              Expanded(
+                child: _buildPlayerArea(
+                  isPlayer: true,
+                  hp: _playerHp,
+                  color: Colors.blue.shade100,
+                  isFirst: _gameStarted && _isPlayerFirst,
+                ),
+              ),
             ],
           ),
-        ),
-
-        // ======= 卡片列表 =======
-        Expanded(
-          child: ListView.separated(
-            itemCount: _view.length,
-            separatorBuilder: (_, __)=> const Divider(height:1),
-            itemBuilder: (ctx, i) {
-              final c = _view[i];
-              final color = typeColors[c.type] ?? 0xFFFFFFFF;
-              final cnt = widget.deckCounts[c.cardId] ?? 0;
-
-              return Container(
-                color: Color(color),
-                child: ListTile(
-                  dense: true,
-                  leading: _packIcon(c),
-
-                  title: Text('${c.cardId} — ${c.name}', style: small),
-
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '卡包:${c.packZh}　費用:${c.cost}　季節:${c.season}　屬性:${c.attribute}　Limit:${c.limit}',
-                        style: small,
-                      ),
-                      if (c.ability.isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          c.ability,
-                          style: small,
-                          maxLines: 4,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
+          // 中央按鈕或藝術字
+          if (!_gameStarted)
+            Center(
+              child: ElevatedButton(
+                onPressed: _startGame,
+                style: ElevatedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16)),
+                child: const Text('開門', style: TextStyle(fontSize: 24)),
+              ),
+            ),
+          if (_showArtisticText)
+            Center(
+              child: IgnorePointer(
+                child: Text(
+                  '開門',
+                  style: TextStyle(
+                    fontSize: 100,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.yellow.withOpacity(0.9),
+                    shadows: const [
+                      Shadow(blurRadius: 10.0, color: Colors.black, offset: Offset(5.0, 5.0)),
                     ],
                   ),
-
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        tooltip: '－1',
-                        onPressed: ()=> widget.onChangeCount(c.cardId, -1),
-                        icon: const Icon(Icons.remove_circle_outline, size: 18),
-                      ),
-                      Text('$cnt', style: small),
-                      IconButton(
-                        tooltip: '＋1',
-                        onPressed: ()=> widget.onChangeCount(c.cardId, 1),
-                        icon: const Icon(Icons.add_circle_outline, size: 18),
-                      ),
-                    ],
-                  ),
-
-                  onLongPress: () {
-                    showDialog(
-                      context: context,
-                      builder: (_)=> AlertDialog(
-                        title: Text(c.name),
-                        content: Text(c.ability),
-                      ));
-                  },
                 ),
-              );
-            },
-          ),
-        ),
-      ],
-    );
-  }
-
-  // ✅ pack dropdown（中文）
-  Widget _packDropdown() {
-    return SizedBox(
-      width: 150,
-      child: DropdownButtonFormField<String>(
-        value: _pack,
-        isDense: true,
-        decoration: const InputDecoration(
-          border: OutlineInputBorder(),
-          labelText: '卡包',
-        ),
-        items: [
-          const DropdownMenuItem(
-            value: null,
-            child: Text('全部'),
-          ),
-          ...kPackNameZh.entries.map((e) => DropdownMenuItem(
-            value: e.key,
-            child: Text(e.value),
-            )
-          ),
+              ),
+            ),
         ],
-        onChanged: (v) {
-          setState(()=> _pack = v);
-          _apply();
-        },
       ),
     );
   }
 
-  Widget _boxField(
-    String label,
-    TextEditingController ctl,
-    {
-      TextInputType? keyboard,
-      required void Function() onGo
-    }
-  ) {
-    return SizedBox(
-      width: 160,
-      child: TextField(
-        controller: ctl,
-        keyboardType: keyboard,
-        onSubmitted: (_)=> onGo(),
-        decoration: InputDecoration(
-          isDense: true,
-          border: const OutlineInputBorder(),
-          labelText: label,
+  Widget _buildPlayerArea({
+    required bool isPlayer,
+    required int hp,
+    required Color color,
+    required bool isFirst,
+  }) {
+    final isGrayedOut = hp <= 0;
+    final shouldFlash = isFirst && _isFlashing;
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 250),
+      color: shouldFlash ? Colors.yellow.shade300 : color,
+      child: Opacity(
+        opacity: isGrayedOut ? 0.4 : 1.0,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.remove_circle_outline),
+                  onPressed: hp > 0 ? () => _adjustHp(isPlayer, -1) : null,
+                  iconSize: 40,
+                ),
+                Text(
+                  hp.toString(),
+                  style: const TextStyle(fontSize: 80, fontWeight: FontWeight.bold),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.add_circle_outline),
+                  onPressed: hp > 0 ? () => _adjustHp(isPlayer, 1) : null,
+                  iconSize: 40,
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            // 只在玩家是先手時顯示提示
+            if (isPlayer && isFirst && _showFirstPlayerIndicator)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.black.withOpacity(0.5),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Text(
+                  '你是先手玩家',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
+                ),
+              )
+            else
+              const SizedBox(height: 34), // 佔位，避免UI跳動
+          ],
         ),
       ),
-    );
-  }
-
-  // ✅ pack icon（若不存在→安全 fallback）
-  Widget _packIcon(TcgCard c) {
-    if (c.packIcon == null) return const SizedBox(width: 30);
-    return Image.asset(
-      c.packIcon!,
-      width: 30,
-      height: 30,
-      errorBuilder: (_, __, ___) => const SizedBox(width:30),
     );
   }
 }
