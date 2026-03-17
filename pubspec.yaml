@@ -1,0 +1,37 @@
+name: woo_tcg_deck
+description: TCG Deck Builder (Flutter)
+publish_to: "none"
+
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  csv: ^6.0.0
+  fl_chart: ^0.68.0
+  path_provider: ^2.1.4
+  collection: ^1.18.0
+  shared_preferences: ^2.2.2 
+  qr_flutter: ^4.1.0
+  mobile_scanner: ^3.5.5
+  share_plus: ^10.0.0
+  file_picker: ^8.0.2
+  path: ^1.9.0
+  audioplayers: ^6.0.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/CardList.csv
+    - assets/icon.png
+    - assets/icons/
+    - assets/sounds/click.mp3
+    - assets/sounds/time_up.mp3
+    - assets/cardimage/
